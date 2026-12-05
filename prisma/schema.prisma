@@ -14,14 +14,18 @@ datasource db {
 model Person {
   id        String   @id @default(cuid())
   name      String
+  year      Int
   gifts     Gift[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([year, name])
 }
 
 model Gift {
   id          String     @id @default(cuid())
   name        String
+  year        Int
   description String?
   price       Float?
   status      GiftStatus @default(IDEA)
@@ -32,6 +36,8 @@ model Gift {
   person      Person?    @relation(fields: [personId], references: [id], onDelete: SetNull)
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
+
+  @@index([year, createdAt])
 }
 
 enum GiftStatus {

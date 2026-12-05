@@ -1,16 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { prisma } from '@/lib/prisma'
+import { isRecordNotFound, prisma } from '@/lib/prisma'
+import { parseTrackingYear } from '@/lib/tracking-year'
 
 // GET a single person with their gifts
 export async function GET(
     request: NextRequest,
     { params }: { params: Promise<{ id: string }> }
 ) {
+    const year = parseTrackingYear(request.nextUrl.searchParams.get('year'))
+    if (year === null) {
+        return NextResponse.json({ error: 'Invalid year' }, { status: 400 })
+    }
+
     try {
         const { id } = await Promise.resolve(params)
 
         const person = await prisma.person.findUnique({
-            where: { id },
+            where: { id, year },
             include: {
                 gifts: {
                     orderBy: {
@@ -42,13 +48,18 @@ export async function PUT(
     request: NextRequest,
     { params }: { params: Promise<{ id: string }> }
 ) {
+    const year = parseTrackingYear(request.nextUrl.searchParams.get('year'))
+    if (year === null) {
+        return NextResponse.json({ error: 'Invalid year' }, { status: 400 })
+    }
+
     try {
         const { id } = await Promise.resolve(params)
         const body = await request.json()
         const { name } = body
 
         const person = await prisma.person.update({
-            where: { id },
+            where: { id, year },
             data: {
                 name: name || undefined,
             },
@@ -56,6 +67,9 @@ export async function PUT(
 
         return NextResponse.json(person)
     } catch (error) {
+        if (isRecordNotFound(error)) {
+            return NextResponse.json({ error: 'Person not found' }, { status: 404 })
+        }
         console.error('Error updating person:', error)
         return NextResponse.json(
             { error: 'Failed to update person' },
@@ -69,16 +83,23 @@ export async function DELETE(
     request: NextRequest,
     { params }: { params: Promise<{ id: string }> }
 ) {
+    const year = parseTrackingYear(request.nextUrl.searchParams.get('year'))
+    if (year === null) {
+        return NextResponse.json({ error: 'Invalid year' }, { status: 400 })
+    }
+
     try {
         const { id } = await Promise.resolve(params)
-        console.log('API: DELETE person called with id:', id)
 
         await prisma.person.delete({
-            where: { id },
+            where: { id, year },
         })
 
         return NextResponse.json({ success: true })
     } catch (error) {
+        if (isRecordNotFound(error)) {
+            return NextResponse.json({ error: 'Person not found' }, { status: 404 })
+        }
         console.error('Error deleting person:', error)
         return NextResponse.json(
             { error: 'Failed to delete person' },

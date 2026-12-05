@@ -11,6 +11,7 @@ A festive, modern web application for tracking Christmas gifts, recipients, and 
 - 🎅 **Simple Authentication** - Password-protected access for you and your partner
 - 👥 **People Management** - Track gifts for family and friends
 - 🎁 **Gift Tracking** - Manage gift ideas, orders, and delivery status
+- 📅 **Year Selector** - Keep each Christmas's recipients, gifts, and spending together
 - 💰 **Spending Tracking** - Track total spending per person (in Kč)
 - 🇨🇿 **Czech Localization** - Fully localized interface and currency
 - 📱 **Responsive Design** - Works on desktop, tablet, and mobile
@@ -58,6 +59,8 @@ A festive, modern web application for tracking Christmas gifts, recipients, and 
    Navigate to [http://localhost:3000](http://localhost:3000)
 
 ## Deployment
+
+For an existing installation, run `npx prisma migrate deploy` against its PostgreSQL database before releasing the updated app. The migration assigns all existing people and gifts to 2025 and preserves their links. The dashboard opens in the current year by default. Choose **Rok → 2025** to view the previous records.
 
 ### Deploy to Vercel (Recommended)
 

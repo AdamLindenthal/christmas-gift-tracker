@@ -1,10 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { parseTrackingYear } from '@/lib/tracking-year'
 
 // GET all people with their gift statistics
-export async function GET() {
+export async function GET(request: NextRequest) {
+    const year = parseTrackingYear(request.nextUrl.searchParams.get('year'))
+    if (year === null) {
+        return NextResponse.json({ error: 'Invalid year' }, { status: 400 })
+    }
+
     try {
         const people = await prisma.person.findMany({
+            where: { year },
             include: {
                 gifts: true,
             },
@@ -37,6 +44,11 @@ export async function GET() {
 
 // POST create a new person
 export async function POST(request: NextRequest) {
+    const year = parseTrackingYear(request.nextUrl.searchParams.get('year'))
+    if (year === null) {
+        return NextResponse.json({ error: 'Invalid year' }, { status: 400 })
+    }
+
     try {
         const body = await request.json()
         const { name } = body
@@ -50,6 +62,7 @@ export async function POST(request: NextRequest) {
 
         const person = await prisma.person.create({
             data: {
+                year,
                 name,
             },
         })
