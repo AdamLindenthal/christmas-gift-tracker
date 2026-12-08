@@ -75,26 +75,29 @@ export default function GiftTracker({ year, currentYear }: { year: number; curre
     })
   )
 
-  const fetchData = useCallback(async (signal?: AbortSignal) => {
-    try {
-      const [peopleResponse, giftsResponse] = await Promise.all([
-        fetch(`/api/people${yearQuery}`, { signal }),
-        fetch(`/api/gifts${yearQuery}`, { signal }),
-      ])
-      if (!peopleResponse.ok || !giftsResponse.ok) throw new Error('Failed to load dashboard')
-
-      const [peopleData, giftsData] = await Promise.all([peopleResponse.json(), giftsResponse.json()])
-      if (signal?.aborted) return
-      setPeople(peopleData)
-      setGifts(giftsData)
-      setLoadError(false)
-    } catch (error) {
-      if (signal?.aborted) return
-      console.error('Failed to load dashboard:', error)
-      setLoadError(true)
-    } finally {
-      if (!signal?.aborted) setLoading(false)
-    }
+  const fetchData = useCallback((signal?: AbortSignal) => {
+    return Promise.all([
+      fetch(`/api/people${yearQuery}`, { signal }),
+      fetch(`/api/gifts${yearQuery}`, { signal }),
+    ])
+      .then(([peopleResponse, giftsResponse]) => {
+        if (!peopleResponse.ok || !giftsResponse.ok) throw new Error('Failed to load dashboard')
+        return Promise.all([peopleResponse.json(), giftsResponse.json()])
+      })
+      .then(([peopleData, giftsData]) => {
+        if (signal?.aborted) return
+        setPeople(peopleData)
+        setGifts(giftsData)
+        setLoadError(false)
+      })
+      .catch((error) => {
+        if (signal?.aborted) return
+        console.error('Failed to load dashboard:', error)
+        setLoadError(true)
+      })
+      .finally(() => {
+        if (!signal?.aborted) setLoading(false)
+      })
   }, [yearQuery])
 
   useEffect(() => {
