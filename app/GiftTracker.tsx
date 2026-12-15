@@ -45,7 +45,18 @@ type SortKey = 'createdAt' | 'name' | 'price' | 'status' | 'personName'
 type SortConfig = { key: SortKey, direction: 'asc' | 'desc' }
 type FilterConfig = { search: string, personId: string, status: string }
 
-export default function GiftTracker({ year, currentYear, user, accounts }: { year: number; currentYear: number; user: Account; accounts: Account[] }) {
+type TrackerProps = { year: number; currentYear: number; user: Account; accounts: Account[] }
+
+export default function GiftTracker(props: TrackerProps) {
+  const [showPrivate, setShowPrivate] = useState(true)
+
+  return <YearTracker key={props.year} {...props} showPrivate={showPrivate} setShowPrivate={setShowPrivate} />
+}
+
+function YearTracker({ year, currentYear, user, accounts, showPrivate, setShowPrivate }: TrackerProps & {
+  showPrivate: boolean
+  setShowPrivate: (show: boolean) => void
+}) {
   const router = useRouter()
   const [view, setView] = useState<View>('board')
   const [listViewMode, setListViewMode] = useState<ListViewMode>('grid')
@@ -218,8 +229,9 @@ export default function GiftTracker({ year, currentYear, user, accounts }: { yea
     // Only update if person changed
     if (gift.personId !== targetPersonId) {
       // Optimistic update
+      const targetPerson = people.find(person => person.id === targetPersonId) ?? null
       setGifts(prev => prev.map(g =>
-        g.id === giftId ? { ...g, personId: targetPersonId } : g
+        g.id === giftId ? { ...g, personId: targetPersonId, person: targetPerson } : g
       ))
 
       // Refresh people stats optimistically (simplified) or just wait for fetch
@@ -239,9 +251,23 @@ export default function GiftTracker({ year, currentYear, user, accounts }: { yea
     }
   }
 
+  const visiblePeople = showPrivate ? people : people.filter(person => !person.privateToUserId)
+  const visiblePersonIds = new Set(visiblePeople.map(person => person.id))
+  const visibleGifts = showPrivate ? gifts : gifts.filter(gift =>
+    gift.personId === null || (visiblePersonIds.has(gift.personId) && !gift.person?.privateToUserId)
+  )
+  const filteredPersonId = visiblePersonIds.has(filterConfig.personId) ? filterConfig.personId : ''
+
+  const handlePrivateVisibilityChange = (show: boolean) => {
+    setShowPrivate(show)
+    if (!show && people.some(person => person.id === filterConfig.personId && person.privateToUserId)) {
+      setFilterConfig(current => ({ ...current, personId: '' }))
+    }
+  }
+
   // Calculate derived stats
-  const peopleWithStats = people.map(person => {
-    const personGifts = gifts.filter(g => g.personId === person.id)
+  const peopleWithStats = visiblePeople.map(person => {
+    const personGifts = visibleGifts.filter(g => g.personId === person.id)
     const spent = personGifts
       .filter(g => g.status !== 'IDEA' && g.price)
       .reduce((sum, g) => sum + (g.price || 0), 0)
@@ -260,13 +286,13 @@ export default function GiftTracker({ year, currentYear, user, accounts }: { yea
 
   const totalSpentReal = peopleWithStats.reduce((sum, p) => sum + p.spent, 0)
   const totalPlanned = peopleWithStats.reduce((sum, p) => sum + p.planned, 0)
-  const totalGifts = gifts.length
+  const totalGifts = visibleGifts.length
 
   // Filter and Sort Gifts
-  const filteredGifts = gifts.filter(gift => {
+  const filteredGifts = visibleGifts.filter(gift => {
     const matchesSearch = gift.name.toLowerCase().includes(filterConfig.search.toLowerCase()) ||
       (gift.description?.toLowerCase().includes(filterConfig.search.toLowerCase()) ?? false)
-    const matchesPerson = filterConfig.personId ? gift.personId === filterConfig.personId : true
+    const matchesPerson = filteredPersonId ? gift.personId === filteredPersonId : true
     const matchesStatus = filterConfig.status ? gift.status === filterConfig.status : true
     return matchesSearch && matchesPerson && matchesStatus
   })
@@ -288,7 +314,7 @@ export default function GiftTracker({ year, currentYear, user, accounts }: { yea
     }))
   }
 
-  const activeGift = activeId ? gifts.find(g => g.id === activeId) : null
+  const activeGift = activeId ? visibleGifts.find(g => g.id === activeId) : null
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-red-50 via-white to-green-50 flex flex-col">
@@ -371,25 +397,37 @@ export default function GiftTracker({ year, currentYear, user, accounts }: { yea
           {/* Navigation Tabs */}
           <div className="bg-white border-b-2 border-gray-200">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-              <div className="flex gap-2">
-                <button
-                  onClick={() => setView('board')}
-                  className={`px-6 py-3 font-medium transition-all flex-1 sm:flex-none text-center ${view === 'board'
-                    ? 'text-red-600 border-b-4 border-red-600'
-                    : 'text-gray-600 hover:text-red-600'
-                    }`}
-                >
-                  👥 Přehled
-                </button>
-                <button
-                  onClick={() => setView('list')}
-                  className={`px-6 py-3 font-medium transition-all flex-1 sm:flex-none text-center ${view === 'list'
-                    ? 'text-red-600 border-b-4 border-red-600'
-                    : 'text-gray-600 hover:text-red-600'
-                    }`}
-                >
-                  🎁 Všechny dárky
-                </button>
+              <div className="flex flex-wrap items-center justify-between gap-x-4">
+                <div className="flex flex-1 gap-2 sm:flex-none">
+                  <button
+                    onClick={() => setView('board')}
+                    className={`px-6 py-3 font-medium transition-all flex-1 sm:flex-none text-center ${view === 'board'
+                      ? 'text-red-600 border-b-4 border-red-600'
+                      : 'text-gray-600 hover:text-red-600'
+                      }`}
+                  >
+                    👥 Přehled
+                  </button>
+                  <button
+                    onClick={() => setView('list')}
+                    className={`px-6 py-3 font-medium transition-all flex-1 sm:flex-none text-center ${view === 'list'
+                      ? 'text-red-600 border-b-4 border-red-600'
+                      : 'text-gray-600 hover:text-red-600'
+                      }`}
+                  >
+                    🎁 Všechny dárky
+                  </button>
+                </div>
+                <label className="flex cursor-pointer items-center gap-2 py-3 text-sm font-medium text-gray-700">
+                  <input
+                    type="checkbox"
+                    checked={showPrivate}
+                    disabled={showPersonModal || showGiftModal || !!personToDelete || !!giftToDelete}
+                    onChange={(event) => handlePrivateVisibilityChange(event.target.checked)}
+                    className="size-4 accent-red-600"
+                  />
+                  Zobrazit soukromé osoby a dárky
+                </label>
               </div>
             </div>
           </div>
@@ -423,7 +461,7 @@ export default function GiftTracker({ year, currentYear, user, accounts }: { yea
                       <PersonCard
                         key={person.id}
                         person={person}
-                        gifts={gifts.filter(g => g.personId === person.id)}
+                        gifts={visibleGifts.filter(g => g.personId === person.id)}
                         onEdit={(p) => { setEditingPerson(p); setShowPersonModal(true); }}
                         onDelete={() => setPersonToDelete(person)}
                         onAddGift={(personId) => {
@@ -444,7 +482,7 @@ export default function GiftTracker({ year, currentYear, user, accounts }: { yea
                     {peopleWithStats.length === 0 && (
                       <div className="col-span-full text-center py-12 text-gray-500 bg-white rounded-xl border-2 border-dashed border-gray-200">
                         <p className="text-4xl mb-4">👥</p>
-                        <p className="text-lg">Zatím žádné osoby. Přidejte někoho, koho chcete obdarovat!</p>
+                        <p className="text-lg">{showPrivate ? 'Zatím žádné osoby. Přidejte někoho, koho chcete obdarovat!' : 'Žádné sdílené osoby.'}</p>
                       </div>
                     )}
                   </div>
@@ -509,12 +547,12 @@ export default function GiftTracker({ year, currentYear, user, accounts }: { yea
                   <div>
                     <label className="block text-xs font-medium text-gray-500 mb-1">Osoba</label>
                     <select
-                      value={filterConfig.personId}
+                      value={filteredPersonId}
                       onChange={(e) => setFilterConfig(prev => ({ ...prev, personId: e.target.value }))}
                       className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
                     >
                       <option value="">Všechny osoby</option>
-                      {people.map(p => (
+                      {visiblePeople.map(p => (
                         <option key={p.id} value={p.id}>{p.name}</option>
                       ))}
                     </select>
@@ -596,10 +634,10 @@ export default function GiftTracker({ year, currentYear, user, accounts }: { yea
                   </div>
                 )}
 
-                {gifts.length === 0 && (
+                {visibleGifts.length === 0 && (
                   <div className="text-center py-12 text-gray-500 bg-white rounded-xl border-2 border-dashed border-gray-200">
                     <p className="text-4xl mb-4">🎁</p>
-                    <p className="text-lg">Zatím žádné dárky. Začněte přidávat!</p>
+                    <p className="text-lg">{showPrivate ? 'Zatím žádné dárky. Začněte přidávat!' : 'Žádné sdílené dárky.'}</p>
                   </div>
                 )}
               </div>
@@ -631,7 +669,7 @@ export default function GiftTracker({ year, currentYear, user, accounts }: { yea
               accountId={user.id}
               yearQuery={yearQuery}
               gift={editingGift}
-              people={people}
+              people={visiblePeople}
               initialPersonId={preselectedPersonId}
               onClose={() => {
                 setShowGiftModal(false)

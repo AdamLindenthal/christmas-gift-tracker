@@ -16,5 +16,5 @@ export default async function Home({
   const currentYear = getCurrentTrackingYear()
   const year = parseTrackingYear(typeof requestedYear === 'string' ? requestedYear : null, currentYear) ?? currentYear
 
-  return <GiftTracker key={`${user.id}-${year}`} user={user} accounts={accounts} year={year} currentYear={currentYear} />
+  return <GiftTracker key={user.id} user={user} accounts={accounts} year={year} currentYear={currentYear} />
 }
