@@ -7,6 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "accounts:setup": "node scripts/setup-accounts.mjs",
+    "test:privacy": "node tests/run-privacy.mjs",
     "postinstall": "prisma generate"
   },
   "dependencies": {

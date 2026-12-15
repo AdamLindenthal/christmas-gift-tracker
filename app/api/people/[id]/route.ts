@@ -1,109 +1,37 @@
-import { NextRequest, NextResponse } from 'next/server'
-import { isRecordNotFound, prisma } from '@/lib/prisma'
-import { parseTrackingYear } from '@/lib/tracking-year'
+import { NextResponse } from 'next/server'
+import { prisma } from '@/lib/prisma'
+import { visiblePeople } from '@/lib/access'
+import { ApiError, validateVisibility, withAccount, writeTransaction } from '@/lib/api'
 
-// GET a single person with their gifts
-export async function GET(
-    request: NextRequest,
-    { params }: { params: Promise<{ id: string }> }
-) {
-    const year = parseTrackingYear(request.nextUrl.searchParams.get('year'))
-    if (year === null) {
-        return NextResponse.json({ error: 'Invalid year' }, { status: 400 })
-    }
+export const GET = withAccount(async (_request, user, year, { params }) => {
+    const { id } = await params
+    const person = await prisma.person.findFirstOrThrow({
+        where: { id, year, ...visiblePeople(user.id) },
+        include: { gifts: { orderBy: { createdAt: 'desc' } } },
+    })
+    return NextResponse.json(person)
+})
 
-    try {
-        const { id } = await Promise.resolve(params)
+export const PUT = withAccount(async (request, user, year, { params }) => {
+    const { id } = await params
+    const body = await request.json()
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new ApiError(400, 'Invalid request')
+    if (body.name !== undefined && (typeof body.name !== 'string' || !body.name.trim())) throw new ApiError(400, 'Name is required')
+    await writeTransaction(async tx => {
+        await tx.person.findFirstOrThrow({ where: { id, year, ...visiblePeople(user.id) } })
+        const privateToUserId = body.privateToUserId === undefined ? undefined : await validateVisibility(tx, body.privateToUserId)
+        await tx.person.update({ where: { id }, data: { name: body.name?.trim(), privateToUserId } })
+    })
+    return NextResponse.json({ success: true })
+})
 
-        const person = await prisma.person.findUnique({
-            where: { id, year },
-            include: {
-                gifts: {
-                    orderBy: {
-                        createdAt: 'desc',
-                    },
-                },
-            },
-        })
-
-        if (!person) {
-            return NextResponse.json(
-                { error: 'Person not found' },
-                { status: 404 }
-            )
-        }
-
-        return NextResponse.json(person)
-    } catch (error) {
-        console.error('Error fetching person:', error)
-        return NextResponse.json(
-            { error: 'Failed to fetch person' },
-            { status: 500 }
-        )
-    }
-}
-
-// PUT update a person
-export async function PUT(
-    request: NextRequest,
-    { params }: { params: Promise<{ id: string }> }
-) {
-    const year = parseTrackingYear(request.nextUrl.searchParams.get('year'))
-    if (year === null) {
-        return NextResponse.json({ error: 'Invalid year' }, { status: 400 })
-    }
-
-    try {
-        const { id } = await Promise.resolve(params)
-        const body = await request.json()
-        const { name } = body
-
-        const person = await prisma.person.update({
-            where: { id, year },
-            data: {
-                name: name || undefined,
-            },
-        })
-
-        return NextResponse.json(person)
-    } catch (error) {
-        if (isRecordNotFound(error)) {
-            return NextResponse.json({ error: 'Person not found' }, { status: 404 })
-        }
-        console.error('Error updating person:', error)
-        return NextResponse.json(
-            { error: 'Failed to update person' },
-            { status: 500 }
-        )
-    }
-}
-
-// DELETE a person
-export async function DELETE(
-    request: NextRequest,
-    { params }: { params: Promise<{ id: string }> }
-) {
-    const year = parseTrackingYear(request.nextUrl.searchParams.get('year'))
-    if (year === null) {
-        return NextResponse.json({ error: 'Invalid year' }, { status: 400 })
-    }
-
-    try {
-        const { id } = await Promise.resolve(params)
-
-        await prisma.person.delete({
-            where: { id, year },
-        })
-
-        return NextResponse.json({ success: true })
-    } catch (error) {
-        if (isRecordNotFound(error)) {
-            return NextResponse.json({ error: 'Person not found' }, { status: 404 })
-        }
-        console.error('Error deleting person:', error)
-        return NextResponse.json(
-            { error: 'Failed to delete person' },
-            { status: 500 }
-        )
-    }
-}
+export const DELETE = withAccount(async (_request, user, year, { params }) => {
+    const { id } = await params
+    await writeTransaction(async tx => {
+        await tx.person.findFirstOrThrow({ where: { id, year, ...visiblePeople(user.id) } })
+        // Delete its gifts too: SET NULL would otherwise expose private gifts as unassigned.
+        await tx.gift.deleteMany({ where: { personId: id } })
+        await tx.person.delete({ where: { id } })
+    })
+    return NextResponse.json({ success: true })
+})

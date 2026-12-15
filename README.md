@@ -2,13 +2,13 @@
 
 A festive, modern web application for tracking Christmas gifts, recipients, and shopping status, localized in Czech.
 
-![Christmas Gift Tracker](https://img.shields.io/badge/Next.js-14-black?style=for-the-badge&logo=next.js)
+![Christmas Gift Tracker](https://img.shields.io/badge/Next.js-16-black?style=for-the-badge&logo=next.js)
 ![TypeScript](https://img.shields.io/badge/TypeScript-007ACC?style=for-the-badge&logo=typescript&logoColor=white)
 ![Prisma](https://img.shields.io/badge/Prisma-2D3748?style=for-the-badge&logo=prisma&logoColor=white)
 
 ## Features
 
-- 🎅 **Simple Authentication** - Password-protected access for you and your partner
+- 🎅 **Individual Accounts** - Two predefined username/password accounts with private recipient cards
 - 👥 **People Management** - Track gifts for family and friends
 - 🎁 **Gift Tracking** - Manage gift ideas, orders, and delivery status
 - 📅 **Year Selector** - Keep each Christmas's recipients, gifts, and spending together
@@ -21,8 +21,9 @@ A festive, modern web application for tracking Christmas gifts, recipients, and 
 
 ### Prerequisites
 
-- Node.js 18+ installed
-- npm or yarn
+- Node.js 22.13+ installed
+- npm
+- A PostgreSQL database for development
 
 ### Installation
 
@@ -37,13 +38,7 @@ A festive, modern web application for tracking Christmas gifts, recipients, and 
    ```
 
 3. **Set up environment variables**
-   ```bash
-   cp .env.example .env
-   ```
-   Edit `.env` and set your password:
-   ```
-   APP_PASSWORD=your-secure-password
-   ```
+   Create `.env` using the [development settings](#environment-variables). Point it at your development PostgreSQL database.
 
 4. **Set up the database**
    ```bash
@@ -60,37 +55,21 @@ A festive, modern web application for tracking Christmas gifts, recipients, and 
 
 ## Deployment
 
-For an existing installation, run `npx prisma migrate deploy` against its PostgreSQL database before releasing the updated app. The migration assigns all existing people and gifts to 2025 and preserves their links. The dashboard opens in the current year by default. Choose **Rok → 2025** to view the previous records.
-
-### Deploy to Vercel (Recommended)
-
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new)
-
-1. Push your code to GitHub
-2. Import your repository in Vercel
-3. Add Vercel Postgres database in the Storage tab
-4. Set environment variables:
-   - `APP_PASSWORD` - Your chosen password
-   - `SESSION_SECRET` - Random 32+ character string
-   - `DATABASE_URL` - Auto-configured by Vercel Postgres
-
-5. Update `prisma/schema.prisma`:
-   ```prisma
-   datasource db {
-     provider = "postgresql"
-     url      = env("DATABASE_URL")
-   }
-   ```
-
-6. Deploy!
-
-See [walkthrough.md](./walkthrough.md) for detailed deployment instructions.
+The production app runs on Vercel with Neon PostgreSQL. Vercel builds the app from `main`. The app generates Prisma Client during install, and schema migrations are a separate step. Run `prisma migrate deploy` against the production database before pushing a release that depends on a new migration. See the [deployment walkthrough](./docs/walkthrough.md#deployment-instructions) for the exact command and verification steps.
 
 ## Usage
 
-### Default Password
+### Accounts and Private Cards
 
-The default password is `christmas2024`. Change this in your `.env` file!
+There is no default password or self-registration. Configure the two accounts in your local, gitignored `.env` using `.env.example`, then run `npm run accounts:setup` after applying the database migrations. Passwords are stored as bcrypt hashes. See [account setup](docs/accounts.md) for deployment and password changes.
+
+Sign in with your username and password. When adding or editing a recipient, choose **Sdílené — oba účty**, **Jen já**, or the other account. Visibility applies to the whole card and all its gifts. Existing cards stay shared. To prepare gifts for your wife privately, create her card with **Jen já**.
+
+Private cards and their gifts are excluded from the other account’s API responses, lists, and spending totals. Deleting a recipient deletes its gifts too. Unassigned gifts are shared. Privacy is set separately for each year’s cards. Log out or use separate browser profiles on a shared device.
+
+### Switching Years
+
+The dashboard opens in the current year. Use **Rok** in the header to switch years. Each year has its own recipients, gifts, and spending totals. The year migration assigned existing records to **2025** and kept their recipient links.
 
 ### Adding People
 
@@ -117,9 +96,9 @@ The default password is `christmas2024`. Change this in your `.env` file!
 
 ## Tech Stack
 
-- **Framework**: Next.js 14 (App Router)
+- **Framework**: Next.js 16 (App Router)
 - **Language**: TypeScript
-- **Database**: SQLite (development) / PostgreSQL (production)
+- **Database**: PostgreSQL (Neon in production)
 - **ORM**: Prisma
 - **Authentication**: iron-session
 - **Styling**: Tailwind CSS
@@ -154,11 +133,17 @@ christmas-gift-tracker/
 Create a `.env` file with:
 
 ```bash
-# Database URL
-DATABASE_URL="file:./dev.db"
+# Development PostgreSQL connection
+DATABASE_URL="postgresql://user:password@localhost:5432/christmas_gifts_dev"
+DIRECT_URL="postgresql://user:password@localhost:5432/christmas_gifts_dev"
 
-# App Password (CHANGE THIS!)
-APP_PASSWORD="your-secure-password"
+# Predefined accounts (used only by npm run accounts:setup)
+ACCOUNT_1_USERNAME="adam"
+ACCOUNT_1_NAME="Adam"
+ACCOUNT_1_PASSWORD="<choose-a-password-at-least-12-characters>"
+ACCOUNT_2_USERNAME="partner"
+ACCOUNT_2_NAME="Partner"
+ACCOUNT_2_PASSWORD="<choose-a-different-password-at-least-12-characters>"
 
 # Session Secret (generate a random string)
 SESSION_SECRET="your-random-32-char-secret"
@@ -193,11 +178,11 @@ npm start
 
 ## Security
 
-> ⚠️ **Important**: This app uses a single shared password. While suitable for couples or families, it's not designed for multi-user scenarios with individual accounts.
+> Each person signs in with an individual account. The server verifies card visibility on every people/gifts API request. Old shared-password sessions are rejected.
 
 - Store your password securely
 - Use a strong, unique password
-- Change the default password immediately
+- Choose a distinct password for each account
 - Never commit `.env` to version control
 - Use HTTPS in production (Vercel provides this automatically)
 
@@ -207,10 +192,10 @@ MIT License - feel free to use this for your own Christmas gift tracking!
 
 ## Support
 
-For issues or questions, please check the [walkthrough.md](./walkthrough.md) for detailed documentation.
+For issues or questions, please check the [walkthrough.md](./docs/walkthrough.md) for detailed documentation.
 
 ---
 
 Made with ❤️ for tracking Christmas joy 🎄🎁
 
-**Default Password**: `christmas2024` (remember to change this!)
+**Account setup**: [Configure the two accounts](docs/accounts.md).

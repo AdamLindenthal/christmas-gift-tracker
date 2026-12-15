@@ -1,13 +1,13 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { notifyAccountChange } from '@/lib/browser-api'
 
 export default function LoginPage() {
+    const [username, setUsername] = useState('')
     const [password, setPassword] = useState('')
     const [error, setError] = useState('')
     const [loading, setLoading] = useState(false)
-    const router = useRouter()
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
@@ -20,18 +20,18 @@ export default function LoginPage() {
                 headers: {
                     'Content-Type': 'application/json',
                 },
-                body: JSON.stringify({ password }),
+                body: JSON.stringify({ username, password }),
             })
 
             const data = await response.json()
 
             if (data.success) {
-                router.push('/')
-                router.refresh()
+                notifyAccountChange()
+                window.location.replace('/')
             } else {
                 setError(data.error || 'Neplatné heslo')
             }
-        } catch (err) {
+        } catch {
             setError('Došlo k chybě. Zkuste to prosím znovu.')
         } finally {
             setLoading(false)
@@ -63,6 +63,21 @@ export default function LoginPage() {
 
                 <form onSubmit={handleSubmit} className="mt-8 space-y-6">
                     <div>
+                        <label htmlFor="username" className="sr-only">Uživatelské jméno</label>
+                        <input
+                            id="username"
+                            name="username"
+                            type="text"
+                            autoComplete="username"
+                            autoCapitalize="none"
+                            required
+                            className="appearance-none relative block w-full px-4 py-3 border border-white/30 placeholder-gray-400 text-white bg-white/20 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 text-lg"
+                            placeholder="Uživatelské jméno"
+                            value={username}
+                            onChange={(e) => setUsername(e.target.value)}
+                        />
+                    </div>
+                    <div>
                         <label htmlFor="password" className="sr-only">
                             Heslo
                         </label>
@@ -70,6 +85,7 @@ export default function LoginPage() {
                             id="password"
                             name="password"
                             type="password"
+                            autoComplete="current-password"
                             required
                             className="appearance-none relative block w-full px-4 py-3 border border-white/30 placeholder-gray-400 text-white bg-white/20 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent backdrop-blur-sm text-lg"
                             placeholder="Zadejte heslo"

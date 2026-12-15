@@ -8,9 +8,9 @@ A festive, modern web application for tracking Christmas gifts, recipients, and 
 
 ### Tech Stack
 
-- **Frontend**: Next.js 14 with TypeScript and React
+- **Frontend**: Next.js 16 with TypeScript and React
 - **Backend**: Next.js API Routes (serverless functions)
-- **Database**: SQLite (development) / PostgreSQL (production)
+- **Database**: PostgreSQL (Neon in production)
 - **ORM**: Prisma
 - **Authentication**: iron-session with simple password protection
 - **Styling**: Tailwind CSS with custom Christmas theme
@@ -45,10 +45,10 @@ christmas-gift-tracker/
 
 ### ✅ Authentication & Security
 
-- **Simple password protection** - Single shared password stored in environment variable
+- **Individual accounts** - Two predefined username/password accounts with bcrypt-hashed passwords and private recipient cards
 - **Session-based authentication** - Secure cookie-based sessions using iron-session
 - **Route protection** - Middleware prevents unauthorized access to all pages except login
-- **Environment-based configuration** - Password can be changed via `APP_PASSWORD` env var
+- **Predefined accounts** - Create two accounts with `npm run accounts:setup`; see [account setup](accounts.md)
 
 ### ✅ People Management
 
@@ -137,114 +137,47 @@ Browser automation successfully tested:
 
 ## Database Schema
 
-### Person Model
-
-```prisma
-model Person {
-  id        String   @id @default(cuid())
-  name      String
-  budget    Float?
-  gifts     Gift[]
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-}
-```
-
-### Gift Model
-
-```prisma
-model Gift {
-  id          String     @id @default(cuid())
-  name        String
-  description String?
-  price       Float?
-  status      GiftStatus @default(IDEA)
-  isAtHome    Boolean    @default(false)
-  url         String?
-  notes       String?
-  personId    String
-  person      Person     @relation(fields: [personId], references: [id], onDelete: Cascade)
-  createdAt   DateTime   @default(now())
-  updatedAt   DateTime   @updatedAt
-}
-
-enum GiftStatus {
-  IDEA
-  ORDERED  
-  RECEIVED
-  WRAPPED
-  GIVEN
-}
-```
+The [Prisma schema](../prisma/schema.prisma) defines the database models. Both people and gifts have a year. A gift can be assigned to a visible recipient from the same year. Recipient cards can be shared or private to one account. Deleting a recipient deletes its gifts so private gifts cannot become exposed as unassigned.
 
 ## Deployment Instructions
 
-### Deploy to Vercel
+### Vercel project
 
-1. **Create Vercel Account** - Sign up at [vercel.com](https://vercel.com)
+The Vercel project **christmas-gift-tracker** deploys `main` from the GitHub repo **AdamLindenthal/christmas-gift-tracker**. Find releases by commit SHA on the [Vercel Deployments page](https://vercel.com/adam-lindenthals-projects/christmas-gift-tracker/deployments).
 
-2. **Install Vercel CLI** (optional):
-   ```bash
-   npm i -g vercel
-   ```
+Vercel runs `npm run build` and the install step runs `prisma generate`. Database migrations run separately from the Vercel build and app startup. Releases with no pending schema changes can go straight to deployment.
 
-3. **Push to GitHub**:
-   ```bash
-   git init
-   git add .
-   git commit -m "Initial commit"
-   git remote add origin <your-repo-url>
-   git push -u origin main
-   ```
+For a new installation, import the GitHub repository into Vercel with the Next.js preset, connect a Neon PostgreSQL database, and set the [production environment variables](#production). Apply the migrations to that database before using the app.
 
-4. **Connect to Vercel**:
-   - Go to [vercel.com/new](https://vercel.com/new)
-   - Import your GitHub repository
-   - Framework Preset: Next.js
-   - Root Directory: `./`
+### Apply a production migration
 
-5. **Add Vercel Postgres**:
-   - In your Vercel project dashboard
-   - Go to "Storage" tab
-   - Click "Create Database"
-   - Select "Postgres"
-   - Choose "Hobby" (free tier)
-   - Database will auto-configure environment variables
+From the repository root, confirm that your local `.env.production.local` points to the Neon database attached to the live Vercel project. Put the direct connection string in `POSTGRES_URL_NON_POOLING` or `DIRECT_URL`. Keep the credentials in the local environment file.
 
-6. **Set Environment Variables**:
-   ```
-   APP_PASSWORD=<your-secure-password>
-   SESSION_SECRET=<generate-random-32-char-string>
-   DATABASE_URL=<auto-configured-by-vercel-postgres>
-   ```
+Run the following command first with `status` to check for pending migrations. Set the last argument on the first line to `deploy` to apply them. The command supplies the direct URL to both environment variables used by the Prisma configuration.
 
-7. **Update Prisma Schema** for PostgreSQL:
-   ```prisma
-   datasource db {
-     provider = "postgresql"  // Change from sqlite
-     url      = env("DATABASE_URL")
-   }
-   ```
+```bash
+node - status <<'NODE'
+const { readFileSync } = require('node:fs')
+const { spawnSync } = require('node:child_process')
+const { parse } = require('dotenv')
 
-8. **Add Build Command** in `package.json`:
-   ```json
-   {
-     "scripts": {
-       "build": "prisma generate && prisma migrate deploy && next build"
-     }
-   }
-   ```
+const productionEnv = parse(readFileSync('.env.production.local'))
+const directUrl = productionEnv.POSTGRES_URL_NON_POOLING || productionEnv.DIRECT_URL
+if (!directUrl) throw new Error('Missing direct production database URL')
 
-9. **Deploy**:
-   - Push changes to GitHub
-   - Vercel will auto-deploy
-   - First deployment will run migrations
+const action = process.argv[2]
+if (action !== 'status' && action !== 'deploy') throw new Error('Use status or deploy')
 
-10. **Manual Migration** (if needed):
-    ```bash
-    vercel env pull .env.production
-    npx prisma migrate deploy
-    ```
+const result = spawnSync('./node_modules/.bin/prisma', ['migrate', action], {
+  stdio: 'inherit',
+  env: { ...process.env, DATABASE_URL: directUrl, DIRECT_URL: directUrl },
+})
+if (result.error) throw result.error
+process.exit(result.status ?? 1)
+NODE
+```
+
+After the migration succeeds, push the release to `main`. In Vercel, verify that the deployment for that commit shows **Ready** under **Production**. After releasing the year feature, open the live app and check that **Rok → 2025** shows the existing records and the current year shows only gifts added for that year.
 
 ### Alternative: Railway
 
@@ -261,16 +194,18 @@ If you prefer Railway for deployment:
 ### Development (`.env`)
 
 ```bash
-DATABASE_URL="file:./dev.db"
-APP_PASSWORD="christmas2024"
+DATABASE_URL="postgresql://user:password@localhost:5432/christmas_gifts_dev"
+DIRECT_URL="postgresql://user:password@localhost:5432/christmas_gifts_dev"
+# Account credentials: see accounts.md and .env.example
 SESSION_SECRET="your-development-secret-min-32-chars"
 ```
 
 ### Production
 
 ```bash
-DATABASE_URL="postgresql://..."  # From Vercel Postgres
-APP_PASSWORD="<strong-password-here>"
+DATABASE_URL="postgresql://..."  # Pooled Neon connection for the app
+DIRECT_URL="postgresql://..."    # Direct Neon connection
+# Provision account hashes separately: see accounts.md
 SESSION_SECRET="<random-32-char-string>"
 NODE_ENV="production"
 ```
@@ -285,8 +220,8 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
 ### First Time Setup
 
 1. Navigate to your deployed URL (or `http://localhost:3000`)
-2. Enter the password set in `APP_PASSWORD`
-3. Start adding people and gifts!
+2. Sign in with one of the two predefined username/password accounts
+3. Confirm the year in **Rok**, then add recipients and gifts for that year.
 
 ### Adding Recipients
 
@@ -332,10 +267,10 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
 ## Security Notes
 
 > [!IMPORTANT]
-> **Password Security**: While the app is password-protected, anyone with the password can access it. For production:
+> **Password Security**: Each account sees shared cards and cards private to that account. For production:
 > - Use a strong, unique password
 > - Share it only with trusted people
-> - Change it regularly via environment variable update
+> - Change passwords using the [account setup script](accounts.md); this invalidates that account’s existing sessions
 > - Consider adding two-factor auth if needed in the future
 
 > [!WARNING]
@@ -348,7 +283,6 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
 
 Potential features for future versions:
 
-- **User Accounts** - Separate logins for each person
 - **Image Uploads** - Upload gift images
 - **Sharing** - Share gift ideas via link
 - **Notifications** - Reminders for unordered gifts
@@ -370,4 +304,4 @@ Potential features for future versions:
 ✅ **Responsive design for mobile and desktop**
 ✅ **Ready for deployment to Vercel or Railway**
 
-The application is production-ready and can be deployed immediately. The default password is `christmas2024` - remember to change it in production!
+For the account privacy release, apply the migration and provision the two accounts before deployment, following [account setup](accounts.md). There is no default password.

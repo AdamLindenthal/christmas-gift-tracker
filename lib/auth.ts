@@ -1,9 +1,24 @@
 import { getIronSession, IronSession, SessionOptions } from 'iron-session'
 import { cookies } from 'next/headers'
+import { prisma } from './prisma'
 
 export interface SessionData {
-    isLoggedIn: boolean
+    userId?: string
+    sessionVersion?: number
     createdAt?: number
+}
+
+export type CurrentUser = { id: string; username: string; name: string }
+
+export async function getCurrentUser(): Promise<CurrentUser | null> {
+    const session = await getSession()
+    if (!session.userId || !session.sessionVersion) return null
+    const user = await prisma.user.findUnique({
+        where: { id: session.userId },
+        select: { id: true, username: true, name: true, sessionVersion: true },
+    })
+    if (!user || user.sessionVersion !== session.sessionVersion) return null
+    return { id: user.id, username: user.username, name: user.name }
 }
 
 export const sessionOptions: SessionOptions = {
@@ -18,6 +33,9 @@ export const sessionOptions: SessionOptions = {
 }
 
 export async function getSession(): Promise<IronSession<SessionData>> {
+    if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
+        throw new Error('SESSION_SECRET must be configured in production')
+    }
     const cookieStore = await cookies()
     return getIronSession<SessionData>(cookieStore, sessionOptions)
 }

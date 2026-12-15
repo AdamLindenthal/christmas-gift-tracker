@@ -1,78 +1,28 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { parseTrackingYear } from '@/lib/tracking-year'
+import { visiblePeople } from '@/lib/access'
+import { ApiError, validateVisibility, withAccount, writeTransaction } from '@/lib/api'
 
-// GET all people with their gift statistics
-export async function GET(request: NextRequest) {
-    const year = parseTrackingYear(request.nextUrl.searchParams.get('year'))
-    if (year === null) {
-        return NextResponse.json({ error: 'Invalid year' }, { status: 400 })
-    }
+export const GET = withAccount(async (_request, user, year) => {
+    const people = await prisma.person.findMany({
+        where: { year, ...visiblePeople(user.id) },
+        include: { gifts: true },
+        orderBy: { name: 'asc' },
+    })
+    return NextResponse.json(people.map(person => ({
+        ...person,
+        totalSpent: person.gifts.reduce((sum, gift) => sum + (gift.price || 0), 0),
+        giftCount: person.gifts.length,
+    })))
+})
 
-    try {
-        const people = await prisma.person.findMany({
-            where: { year },
-            include: {
-                gifts: true,
-            },
-            orderBy: {
-                name: 'asc',
-            },
-        })
-
-        // Calculate statistics for each person
-        const peopleWithStats = people.map(person => {
-            const totalSpent = person.gifts.reduce((sum, gift) => sum + (gift.price || 0), 0)
-            const giftCount = person.gifts.length
-
-            return {
-                ...person,
-                totalSpent,
-                giftCount,
-            }
-        })
-
-        return NextResponse.json(peopleWithStats)
-    } catch (error) {
-        console.error('Error fetching people:', error)
-        return NextResponse.json(
-            { error: 'Failed to fetch people' },
-            { status: 500 }
-        )
-    }
-}
-
-// POST create a new person
-export async function POST(request: NextRequest) {
-    const year = parseTrackingYear(request.nextUrl.searchParams.get('year'))
-    if (year === null) {
-        return NextResponse.json({ error: 'Invalid year' }, { status: 400 })
-    }
-
-    try {
-        const body = await request.json()
-        const { name } = body
-
-        if (!name) {
-            return NextResponse.json(
-                { error: 'Name is required' },
-                { status: 400 }
-            )
-        }
-
-        const person = await prisma.person.create({
-            data: {
-                year,
-                name,
-            },
-        })
-
-        return NextResponse.json(person, { status: 201 })
-    } catch (error) {
-        console.error('Error creating person:', error)
-        return NextResponse.json(
-            { error: 'Failed to create person' },
-            { status: 500 }
-        )
-    }
-}
+export const POST = withAccount(async (request, _user, year) => {
+    const body = await request.json()
+    if (typeof body?.name !== 'string' || !body.name.trim()) throw new ApiError(400, 'Name is required')
+    const person = await writeTransaction(async tx => {
+        const privateToUserId = await validateVisibility(tx, body.privateToUserId ?? null)
+        return tx.person.create({ data: { year, name: body.name.trim(), privateToUserId } })
+    })
+    // Do not return another account's newly private card to this browser.
+    return NextResponse.json({ success: true, id: person.id }, { status: 201 })
+})

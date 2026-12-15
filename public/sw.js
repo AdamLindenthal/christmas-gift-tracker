@@ -1,7 +1,6 @@
 // Simple service worker for caching
-const CACHE_NAME = 'christmas-gifts-v2';
+const CACHE_NAME = 'christmas-gifts-v3';
 const urlsToCache = [
-  '/',
   '/login',
 ];
 
@@ -17,7 +16,9 @@ self.addEventListener('fetch', (event) => {
   if (event.request.mode === 'navigate') {
     event.respondWith(
       fetch(event.request).catch(async (error) => {
-        const cached = await caches.match(event.request);
+        // Never restore an authenticated dashboard from another account.
+        const cached = new URL(event.request.url).pathname === '/login'
+          ? await caches.match(event.request) : undefined;
         if (cached) return cached;
         throw error;
       })

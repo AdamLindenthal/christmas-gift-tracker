@@ -23,6 +23,9 @@ import GiftCard from '@/components/GiftCard'
 import DraggableGiftItem from '@/components/DraggableGiftItem'
 import { formatCurrency } from '@/lib/utils'
 import { FIRST_TRACKING_YEAR } from '@/lib/tracking-year'
+import { fetchForAccount, notifyAccountChange } from '@/lib/browser-api'
+
+type Account = { id: string; name: string }
 
 interface PersonWithStats extends Person {
   totalSpent: number
@@ -42,7 +45,7 @@ type SortKey = 'createdAt' | 'name' | 'price' | 'status' | 'personName'
 type SortConfig = { key: SortKey, direction: 'asc' | 'desc' }
 type FilterConfig = { search: string, personId: string, status: string }
 
-export default function GiftTracker({ year, currentYear }: { year: number; currentYear: number }) {
+export default function GiftTracker({ year, currentYear, user, accounts }: { year: number; currentYear: number; user: Account; accounts: Account[] }) {
   const router = useRouter()
   const [view, setView] = useState<View>('board')
   const [listViewMode, setListViewMode] = useState<ListViewMode>('grid')
@@ -77,8 +80,8 @@ export default function GiftTracker({ year, currentYear }: { year: number; curre
 
   const fetchData = useCallback((signal?: AbortSignal) => {
     return Promise.all([
-      fetch(`/api/people${yearQuery}`, { signal }),
-      fetch(`/api/gifts${yearQuery}`, { signal }),
+      fetchForAccount(user.id, `/api/people${yearQuery}`, { signal }),
+      fetchForAccount(user.id, `/api/gifts${yearQuery}`, { signal }),
     ])
       .then(([peopleResponse, giftsResponse]) => {
         if (!peopleResponse.ok || !giftsResponse.ok) throw new Error('Failed to load dashboard')
@@ -98,25 +101,48 @@ export default function GiftTracker({ year, currentYear }: { year: number; curre
       .finally(() => {
         if (!signal?.aborted) setLoading(false)
       })
-  }, [yearQuery])
+  }, [yearQuery, user.id])
 
   useEffect(() => {
     const controller = new AbortController()
     void fetchData(controller.signal)
-    return () => controller.abort()
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') void fetchData(controller.signal)
+    }
+    const handleAccountChange = (event: StorageEvent) => {
+      if (event.key !== 'gift-tracker-auth-change') return
+      setPeople([])
+      setGifts([])
+      setLoading(true)
+      window.location.replace('/login')
+    }
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) window.location.reload()
+    }
+    window.addEventListener('storage', handleAccountChange)
+    document.addEventListener('visibilitychange', handleVisibility)
+    window.addEventListener('pageshow', handlePageShow)
+    return () => {
+      controller.abort()
+      window.removeEventListener('storage', handleAccountChange)
+      document.removeEventListener('visibilitychange', handleVisibility)
+      window.removeEventListener('pageshow', handlePageShow)
+    }
   }, [fetchData])
 
   const handleLogout = async () => {
-    await fetch('/api/auth/logout', { method: 'POST' })
-    router.push('/login')
-    router.refresh()
+    await fetchForAccount(user.id, '/api/auth/logout', { method: 'POST' })
+    setGifts([])
+    setPeople([])
+    notifyAccountChange()
+    window.location.replace('/login')
   }
 
   const handleDeletePerson = async () => {
     if (!personToDelete) return
 
     try {
-      const res = await fetch(`/api/people/${personToDelete.id}${yearQuery}`, { method: 'DELETE' })
+      const res = await fetchForAccount(user.id, `/api/people/${personToDelete.id}${yearQuery}`, { method: 'DELETE' })
       if (!res.ok) {
         const err = await res.json()
         console.error('Delete failed:', err)
@@ -133,7 +159,7 @@ export default function GiftTracker({ year, currentYear }: { year: number; curre
     if (!giftToDelete) return
 
     try {
-      await fetch(`/api/gifts/${giftToDelete.id}${yearQuery}`, { method: 'DELETE' })
+      await fetchForAccount(user.id, `/api/gifts/${giftToDelete.id}${yearQuery}`, { method: 'DELETE' })
       setGiftToDelete(null)
       void fetchData()
     } catch (error) {
@@ -143,7 +169,7 @@ export default function GiftTracker({ year, currentYear }: { year: number; curre
 
   const handleStatusChange = async (id: string, status: GiftStatus) => {
     try {
-      await fetch(`/api/gifts/${id}${yearQuery}`, {
+      await fetchForAccount(user.id, `/api/gifts/${id}${yearQuery}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status }),
@@ -200,7 +226,7 @@ export default function GiftTracker({ year, currentYear }: { year: number; curre
       // We'll trigger a fetch to be safe and accurate
 
       try {
-        await fetch(`/api/gifts/${giftId}${yearQuery}`, {
+        await fetchForAccount(user.id, `/api/gifts/${giftId}${yearQuery}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ personId: targetPersonId }),
@@ -287,6 +313,7 @@ export default function GiftTracker({ year, currentYear }: { year: number; curre
                   })}
                 </select>
               </label>
+              <span className="text-sm text-white">{user.name}</span>
               <button
                 onClick={handleLogout}
                 className="px-4 py-2 bg-white/20 hover:bg-white/30 text-white rounded-lg transition-colors backdrop-blur-sm text-sm sm:text-base"
@@ -582,6 +609,8 @@ export default function GiftTracker({ year, currentYear }: { year: number; curre
           {/* Person Modal */}
           {showPersonModal && (
             <PersonModal
+              accountId={user.id}
+              accounts={accounts}
               yearQuery={yearQuery}
               person={editingPerson}
               onClose={() => {
@@ -599,6 +628,7 @@ export default function GiftTracker({ year, currentYear }: { year: number; curre
           {/* Gift Modal */}
           {showGiftModal && (
             <GiftModal
+              accountId={user.id}
               yearQuery={yearQuery}
               gift={editingGift}
               people={people}
@@ -646,17 +676,23 @@ export default function GiftTracker({ year, currentYear }: { year: number; curre
 
 // Person Modal Component
 function PersonModal({
+  accountId,
+  accounts,
   yearQuery,
   person,
   onClose,
   onSave
 }: {
+  accountId: string
+  accounts: Account[]
   yearQuery: string
   person: PersonWithStats | null
   onClose: () => void
   onSave: () => void
 }) {
   const [name, setName] = useState(person?.name || '')
+  const [privateToUserId, setPrivateToUserId] = useState(person?.privateToUserId || '')
+  const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -667,11 +703,12 @@ function PersonModal({
       const url = person ? `/api/people/${person.id}` : '/api/people'
       const method = person ? 'PUT' : 'POST'
 
-      const response = await fetch(url + yearQuery, {
+      const response = await fetchForAccount(accountId, url + yearQuery, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name,
+          privateToUserId: privateToUserId || null,
         }),
       })
 
@@ -679,6 +716,7 @@ function PersonModal({
       onSave()
     } catch (error) {
       console.error('Failed to save person:', error)
+      setError('Osobu se nepodařilo uložit. Zkuste to znovu.')
     } finally {
       setLoading(false)
     }
@@ -704,6 +742,21 @@ function PersonModal({
               placeholder="např. Mamka, Jan, Sára"
             />
           </div>
+          <div>
+            <label htmlFor="card-visibility" className="block text-sm font-medium text-gray-700 mb-1">Kdo uvidí tuto osobu a její dárky?</label>
+            <select
+              id="card-visibility"
+              value={privateToUserId}
+              onChange={(event) => setPrivateToUserId(event.target.value)}
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500"
+            >
+              <option value="">Sdílené — oba účty</option>
+              {accounts.map(account => <option key={account.id} value={account.id}>{account.id === accountId ? `Jen já (${account.name})` : `Jen ${account.name}`}</option>)}
+            </select>
+            <p className="mt-2 text-sm text-gray-500">Nastavení platí pro celou kartu včetně všech jejích dárků.</p>
+            {privateToUserId && privateToUserId !== accountId && <p className="mt-2 text-sm text-amber-700">Po uložení tuto kartu neuvidíte.</p>}
+          </div>
+          {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
           <div className="flex gap-3 mt-6">
             <button
               type="button"
@@ -728,6 +781,7 @@ function PersonModal({
 
 // Gift Modal Component
 function GiftModal({
+  accountId,
   yearQuery,
   gift,
   people,
@@ -736,6 +790,7 @@ function GiftModal({
   onSave
 }: {
   yearQuery: string
+  accountId: string
   gift: GiftWithPerson | null
   people: PersonWithStats[]
   initialPersonId?: string
@@ -760,7 +815,7 @@ function GiftModal({
       const endpoint = gift ? `/api/gifts/${gift.id}` : '/api/gifts'
       const method = gift ? 'PUT' : 'POST'
 
-      const response = await fetch(endpoint + yearQuery, {
+      const response = await fetchForAccount(accountId, endpoint + yearQuery, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

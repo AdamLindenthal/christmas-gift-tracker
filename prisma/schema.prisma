@@ -11,11 +11,22 @@ datasource db {
   directUrl = env("DIRECT_URL")
 }
 
+model User {
+  id             String   @id @default(cuid())
+  username       String   @unique
+  name           String
+  passwordHash   String
+  sessionVersion Int      @default(1)
+  privateCards   Person[]
+}
+
 model Person {
   id        String   @id @default(cuid())
   name      String
   year      Int
   gifts     Gift[]
+  privateToUserId String?
+  privateToUser User? @relation(fields: [privateToUserId], references: [id], onDelete: Restrict)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

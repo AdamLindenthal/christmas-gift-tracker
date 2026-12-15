@@ -2,7 +2,6 @@
 
 import { Person, Gift } from '@prisma/client'
 import { formatCurrency } from '@/lib/utils'
-import { useState } from 'react'
 import { useDroppable } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import DraggableGiftItem from './DraggableGiftItem'
@@ -47,6 +46,7 @@ export default function PersonCard({
                 <div className="flex items-start justify-between mb-2">
                     <div className="flex-1">
                         <h3 className="text-xl font-bold text-gray-800">{person.name}</h3>
+                        {person.privateToUserId && <span className="text-xs text-amber-700">🔒 Soukromé — jen pro vás</span>}
 
                     </div>
                     <div className="flex gap-1">
