@@ -105,6 +105,7 @@ export default function PersonCard({
                         <DraggableGiftItem
                             key={gift.id}
                             gift={gift}
+                            isPrivate={!!person.privateToUserId}
                             onEdit={onEditGift}
                         />
                     ))}

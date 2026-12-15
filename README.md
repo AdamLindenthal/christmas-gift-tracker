@@ -67,7 +67,7 @@ Sign in with your username and password. When adding or editing a recipient, cho
 
 Private cards and their gifts are excluded from the other account’s API responses, lists, and spending totals. Deleting a recipient deletes its gifts too. Unassigned gifts are shared. Privacy is set separately for each year’s cards. Log out or use separate browser profiles on a shared device.
 
-Uncheck **Zobrazit soukromé osoby a dárky** next to the view tabs to hide your private recipients and their gifts from both views, the dashboard totals, and the recipient dropdowns. The checkbox starts checked and keeps its setting across tabs and years until you reload.
+Gifts on private cards have a lock label, **Soukromý dárek · jen pro vás**. Uncheck **Zobrazit soukromé osoby a dárky** next to the view tabs to hide your private recipients and their gifts from both views and the recipient dropdowns. The gift count and spending totals follow the checkbox and include unassigned gifts in both modes. The checkbox starts checked and keeps its setting across tabs and years until you reload.
 
 ### Switching Years
 

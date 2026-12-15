@@ -25,6 +25,8 @@ Update the appropriate setup values and rerun the script against the same databa
 
 In the recipient editor, choose **Sdílené — oba účty** (default), **Jen já**, or the other account. The entire card and its gifts inherit this choice, including existing gifts. Choosing the other account removes the card from your view after saving. Each year’s cards have their own visibility setting.
 
+Gifts on your private cards show the lock label **Soukromý dárek · jen pro vás** in the overview, grid, and table. Uncheck **Zobrazit soukromé osoby a dárky** next to the view tabs for a shared-only view. The dashboard’s gift count, amount spent, and planned spending follow this setting. Unassigned gifts are included in both modes.
+
 Private cards and their gifts are omitted from the other account’s API responses and totals. Guessing an ID does not grant access to read, edit, delete, or move a hidden gift/card. Moving a gift to a shared card or making a card shared deliberately shares it. Unassigned gifts are shared. Deleting a card deletes its gifts, preventing private gifts from becoming shared orphans.
 
 Use separate browser profiles on shared devices or log out before switching users. A tab is tied to the account that rendered it; requests from a stale tab after an account switch require sign-in again. Signing in or out notifies other tabs to clear their displayed data and return to login (when browser storage is available). Reopened tabs recheck their account-bound data. The service worker does not cache authenticated pages or API responses.

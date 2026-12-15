@@ -20,6 +20,7 @@ import {
 import { Person, Gift, GiftStatus } from '@prisma/client'
 import PersonCard from '@/components/PersonCard'
 import GiftCard from '@/components/GiftCard'
+import PrivateGiftLabel from '@/components/PrivateGiftLabel'
 import DraggableGiftItem from '@/components/DraggableGiftItem'
 import { formatCurrency } from '@/lib/utils'
 import { FIRST_TRACKING_YEAR } from '@/lib/tracking-year'
@@ -46,6 +47,14 @@ type SortConfig = { key: SortKey, direction: 'asc' | 'desc' }
 type FilterConfig = { search: string, personId: string, status: string }
 
 type TrackerProps = { year: number; currentYear: number; user: Account; accounts: Account[] }
+
+function getGiftValues(gifts: Gift[]) {
+  return gifts.reduce((values, gift) => {
+    const category = gift.status === 'IDEA' ? 'planned' : 'spent'
+    values[category] += gift.price ?? 0
+    return values
+  }, { spent: 0, planned: 0 })
+}
 
 export default function GiftTracker(props: TrackerProps) {
   const [showPrivate, setShowPrivate] = useState(true)
@@ -268,12 +277,7 @@ function YearTracker({ year, currentYear, user, accounts, showPrivate, setShowPr
   // Calculate derived stats
   const peopleWithStats = visiblePeople.map(person => {
     const personGifts = visibleGifts.filter(g => g.personId === person.id)
-    const spent = personGifts
-      .filter(g => g.status !== 'IDEA' && g.price)
-      .reduce((sum, g) => sum + (g.price || 0), 0)
-    const planned = personGifts
-      .filter(g => g.status === 'IDEA' && g.price)
-      .reduce((sum, g) => sum + (g.price || 0), 0)
+    const { spent, planned } = getGiftValues(personGifts)
 
     return {
       ...person,
@@ -284,8 +288,7 @@ function YearTracker({ year, currentYear, user, accounts, showPrivate, setShowPr
     }
   })
 
-  const totalSpentReal = peopleWithStats.reduce((sum, p) => sum + p.spent, 0)
-  const totalPlanned = peopleWithStats.reduce((sum, p) => sum + p.planned, 0)
+  const { spent: totalSpentReal, planned: totalPlanned } = getGiftValues(visibleGifts)
   const totalGifts = visibleGifts.length
 
   // Filter and Sort Gifts
@@ -490,7 +493,7 @@ function YearTracker({ year, currentYear, user, accounts, showPrivate, setShowPr
                   <DragOverlay>
                     {activeGift ? (
                       <div className="transform rotate-3 cursor-grabbing">
-                        <DraggableGiftItem gift={activeGift} onEdit={() => { }} />
+                        <DraggableGiftItem gift={activeGift} isPrivate={!!activeGift.person?.privateToUserId} onEdit={() => { }} />
                       </div>
                     ) : null}
                   </DragOverlay>
@@ -1037,6 +1040,7 @@ function GiftTableRow({
     <tr className="hover:bg-gray-50 transition-colors">
       <td className="px-6 py-4 whitespace-nowrap">
         <div className="font-medium text-gray-900">{gift.name}</div>
+        {gift.person?.privateToUserId && <PrivateGiftLabel />}
         {gift.description && <div className="text-sm text-gray-500 truncate max-w-xs">{gift.description}</div>}
       </td>
       {gift.person !== undefined && (

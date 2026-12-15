@@ -2,11 +2,13 @@
 
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { Gift, GiftStatus } from '@prisma/client'
+import { Gift } from '@prisma/client'
 import { formatCurrency } from '@/lib/utils'
+import PrivateGiftLabel from './PrivateGiftLabel'
 
 interface DraggableGiftItemProps {
     gift: Gift
+    isPrivate: boolean
     onEdit: (gift: Gift) => void
 }
 
@@ -18,7 +20,7 @@ const statusConfig = {
     GIVEN: { icon: '🎉', color: 'bg-gray-100 text-gray-800' },
 }
 
-export default function DraggableGiftItem({ gift, onEdit }: DraggableGiftItemProps) {
+export default function DraggableGiftItem({ gift, isPrivate, onEdit }: DraggableGiftItemProps) {
     const {
         attributes,
         listeners,
@@ -48,6 +50,7 @@ export default function DraggableGiftItem({ gift, onEdit }: DraggableGiftItemPro
             <div className="flex items-center justify-between gap-2">
                 <div className="flex-1 min-w-0">
                     <div className="font-medium text-gray-800 truncate">{gift.name}</div>
+                    {isPrivate && <PrivateGiftLabel />}
                     <div className="flex items-center gap-2 text-xs text-gray-500 mt-1">
                         {gift.price && (
                             <span className="font-semibold text-green-600">

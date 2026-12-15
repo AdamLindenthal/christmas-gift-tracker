@@ -3,6 +3,7 @@
 import { Gift, GiftStatus, Person } from '@prisma/client'
 import { formatCurrency } from '@/lib/utils'
 import { useState } from 'react'
+import PrivateGiftLabel from './PrivateGiftLabel'
 
 interface GiftWithPerson extends Gift {
     person: Person | null
@@ -43,6 +44,7 @@ export default function GiftCard({
                 <div className="flex items-start justify-between mb-3">
                     <div className="flex-1">
                         <h3 className="text-xl font-bold text-gray-800 mb-1">{gift.name}</h3>
+                        {gift.person?.privateToUserId && <PrivateGiftLabel />}
                         {gift.person && (
                             <p className="text-sm text-gray-600">pro {gift.person.name}</p>
                         )}
