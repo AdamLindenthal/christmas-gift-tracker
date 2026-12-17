@@ -21,7 +21,7 @@ import { Person, Gift, GiftStatus } from '@prisma/client'
 import PersonCard from '@/components/PersonCard'
 import GiftCard from '@/components/GiftCard'
 import PrivateGiftLabel from '@/components/PrivateGiftLabel'
-import DraggableGiftItem from '@/components/DraggableGiftItem'
+import { GiftItemPreview } from '@/components/DraggableGiftItem'
 import { formatCurrency } from '@/lib/utils'
 import { FIRST_TRACKING_YEAR } from '@/lib/tracking-year'
 import { fetchForAccount, notifyAccountChange } from '@/lib/browser-api'
@@ -458,6 +458,7 @@ function YearTracker({ year, currentYear, user, accounts, showPrivate, setShowPr
                   collisionDetection={closestCorners}
                   onDragStart={handleDragStart}
                   onDragEnd={handleDragEnd}
+                  onDragCancel={() => setActiveId(null)}
                 >
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-start">
                     {peopleWithStats.map(person => (
@@ -492,9 +493,7 @@ function YearTracker({ year, currentYear, user, accounts, showPrivate, setShowPr
 
                   <DragOverlay>
                     {activeGift ? (
-                      <div className="transform rotate-3 cursor-grabbing">
-                        <DraggableGiftItem gift={activeGift} isPrivate={!!activeGift.person?.privateToUserId} onEdit={() => { }} />
-                      </div>
+                      <GiftItemPreview gift={activeGift} isPrivate={!!activeGift.person?.privateToUserId} />
                     ) : null}
                   </DragOverlay>
                 </DndContext>

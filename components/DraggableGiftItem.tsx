@@ -6,9 +6,12 @@ import { Gift } from '@prisma/client'
 import { formatCurrency } from '@/lib/utils'
 import PrivateGiftLabel from './PrivateGiftLabel'
 
-interface DraggableGiftItemProps {
+interface GiftItemProps {
     gift: Gift
     isPrivate: boolean
+}
+
+interface DraggableGiftItemProps extends GiftItemProps {
     onEdit: (gift: Gift) => void
 }
 
@@ -20,11 +23,43 @@ const statusConfig = {
     GIVEN: { icon: '🎉', color: 'bg-gray-100 text-gray-800' },
 }
 
+const rowClassName = 'flex items-center rounded-lg border border-gray-200 bg-white shadow-sm'
+
+function GiftItemDetails({ gift, isPrivate }: GiftItemProps) {
+    const config = statusConfig[gift.status]
+
+    return (
+        <span className="min-w-0 flex-1">
+            <span className="block truncate font-medium text-gray-800">{gift.name}</span>
+            {isPrivate && <PrivateGiftLabel />}
+            <span className="mt-1 flex items-center gap-2 text-xs text-gray-500">
+                {gift.price && (
+                    <span className="font-semibold text-green-600">
+                        {formatCurrency(gift.price)}
+                    </span>
+                )}
+                <span className={`rounded-full px-1.5 py-0.5 ${config.color}`}>
+                    {config.icon}
+                </span>
+            </span>
+        </span>
+    )
+}
+
+export function GiftItemPreview(props: GiftItemProps) {
+    return (
+        <div aria-hidden="true" className={`${rowClassName} pointer-events-none rotate-3 p-3`}>
+            <GiftItemDetails {...props} />
+        </div>
+    )
+}
+
 export default function DraggableGiftItem({ gift, isPrivate, onEdit }: DraggableGiftItemProps) {
     const {
         attributes,
         listeners,
         setNodeRef,
+        setActivatorNodeRef,
         transform,
         transition,
         isDragging,
@@ -36,45 +71,31 @@ export default function DraggableGiftItem({ gift, isPrivate, onEdit }: Draggable
         opacity: isDragging ? 0.5 : 1,
     }
 
-    const config = statusConfig[gift.status]
-
     return (
-        <div
-            ref={setNodeRef}
-            style={style}
-            {...attributes}
-            {...listeners}
-            onClick={() => onEdit(gift)}
-            className="bg-white p-3 rounded-lg shadow-sm border border-gray-200 hover:shadow-md transition-shadow cursor-grab active:cursor-grabbing group"
-        >
-            <div className="flex items-center justify-between gap-2">
-                <div className="flex-1 min-w-0">
-                    <div className="font-medium text-gray-800 truncate">{gift.name}</div>
-                    {isPrivate && <PrivateGiftLabel />}
-                    <div className="flex items-center gap-2 text-xs text-gray-500 mt-1">
-                        {gift.price && (
-                            <span className="font-semibold text-green-600">
-                                {formatCurrency(gift.price)}
-                            </span>
-                        )}
-                        <span className={`px-1.5 py-0.5 rounded-full ${config.color}`}>
-                            {config.icon}
-                        </span>
-                    </div>
-                </div>
-                <div className="opacity-0 group-hover:opacity-100 transition-opacity">
-                    <button
-                        className="text-gray-400 hover:text-gray-600"
-                        onClick={(e) => {
-                            e.stopPropagation()
-                            onEdit(gift)
-                        }}
-                        onPointerDown={(e) => e.stopPropagation()}
-                    >
-                        ✎
-                    </button>
-                </div>
-            </div>
+        <div ref={setNodeRef} style={style} className={`${rowClassName} transition-shadow hover:shadow-md`}>
+            <button
+                type="button"
+                aria-label={`Upravit dárek: ${gift.name}`}
+                title="Upravit dárek"
+                onClick={() => onEdit(gift)}
+                className="group flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg p-3 text-left"
+            >
+                <GiftItemDetails gift={gift} isPrivate={isPrivate} />
+                <span aria-hidden="true" className="shrink-0 text-lg text-gray-600 group-hover:text-red-600">
+                    ✎
+                </span>
+            </button>
+            <button
+                ref={setActivatorNodeRef}
+                {...attributes}
+                {...listeners}
+                type="button"
+                aria-label={`Přesunout dárek: ${gift.name}`}
+                title="Přesunout dárek"
+                className="grid size-11 shrink-0 touch-none cursor-grab select-none place-items-center rounded-lg text-xl text-gray-500 hover:bg-gray-100 active:cursor-grabbing"
+            >
+                <span aria-hidden="true">⠿</span>
+            </button>
         </div>
     )
 }
